@@ -108,6 +108,7 @@ export function startServices() {
 
   // ---------- Горячие клавиши ----------
   window.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented) return;
     const tag = (e.target as HTMLElement).tagName;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
@@ -117,6 +118,7 @@ export function startServices() {
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     const s = store.getState();
     if (e.code === 'Space') {
+      if (s.settings.view.tab === 'spectrum') return;
       e.preventDefault();
       s.play();
     } else if (e.key === 'Escape') {

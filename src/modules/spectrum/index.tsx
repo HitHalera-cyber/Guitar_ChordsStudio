@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { audio } from '../../core/audio/engine';
 import { midiName } from '../../core/music/notes';
 import { MIC_FRAME, mic } from '../../services/mic';
+import { store } from '../../store';
+import { createAudition, type AuditionMode } from './audition';
 import type { ModuleDef } from '../types';
-import { drawSpectrum, frequencyAt, FULL_RANGE, peakAt, PLOT_LEFT, PLOT_RIGHT, zoomRange, type Peak } from './plot';
+import { drawSpectrum, frequencyAt, FULL_RANGE, peakAt, PLOT_LEFT, PLOT_RIGHT, zoomRange, type FrequencyRange, type Peak } from './plot';
 import { captureFragment, MAX_SECONDS } from './recording';
 import './spectrum.css';
 
@@ -79,10 +81,23 @@ function describePeak({ hz, db }: Peak) {
 function SpectrumView() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef<AnalyserNode | null>(null);
-  const playback = useRef<{ node: AudioBufferSourceNode; analyser: AnalyserNode; started: number; offset: number } | null>(null);
+  const playback = useRef<{
+    node: AudioBufferSourceNode;
+    analyser: AnalyserNode;
+    reference: AnalyserNode;
+    audition: ReturnType<typeof createAudition>;
+    started: number;
+    offset: number;
+  } | null>(null);
   const capture = useRef<((save: boolean) => AudioBuffer | null) | null>(null);
   const data = useRef<{ bins: Float32Array<ArrayBuffer>; binHz: number; source: AnalyserNode } | null>(null);
   const peaks = useRef<Float32Array | null>(null);
+  const referenceBins = useRef<Float32Array<ArrayBuffer> | null>(null);
+  const drag = useRef<{ x: number; pointerId: number } | null>(null);
+  const suppressClick = useRef(false);
+  const [band, setBand] = useState<FrequencyRange>([400, 500]);
+  const [draftBand, setDraftBand] = useState<FrequencyRange | null>(null);
+  const [mode, setMode] = useState<AuditionMode>('original');
   const [range, setRange] = useState(FULL_RANGE);
   const [hover, setHover] = useState<number | null>(null);
   const [reading, setReading] = useState('');
@@ -130,6 +145,32 @@ function SpectrumView() {
     };
   });
 
+  function toggleRecording() {
+    if (recording.status === 'on') finishRecording();
+    else {
+      pause();
+      void recording.toggle();
+    }
+  }
+
+  const recordShortcut = useEffectEvent(toggleRecording);
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const state = store.getState();
+      if (event.code !== 'Space' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (state.settings.view.tab !== 'spectrum' || state.paletteOpen || state.aboutOpen) return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest('input, textarea, select, [contenteditable], [role="slider"], button:focus-visible, a:focus-visible')
+      )
+        return;
+      event.preventDefault();
+      if (!event.repeat) recordShortcut();
+    }
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
   function stopPlayback() {
     const current = playback.current;
     if (!current) return;
@@ -138,6 +179,7 @@ function SpectrumView() {
     current.node.stop();
     current.node.disconnect();
     current.analyser.disconnect();
+    current.audition.disconnect();
   }
 
   function pause() {
@@ -152,6 +194,27 @@ function SpectrumView() {
 
   useEffect(() => stopPlayback, []);
 
+  function changeAudition(nextMode: AuditionMode, nextBand = band) {
+    playback.current?.audition.update(nextMode, nextBand);
+    peaks.current = null;
+    if (playback.current) setFrozen(false);
+    setMode(nextMode);
+    setBand(nextBand);
+  }
+
+  function submitBand(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const low = Number(form.get('low'));
+    const high = Number(form.get('high'));
+    if (low >= FULL_RANGE[0] && high <= FULL_RANGE[1] && high - low >= 1) changeAudition(mode, [low, high]);
+    else {
+      const start = event.currentTarget.elements.namedItem('low') as HTMLInputElement;
+      start.setCustomValidity('Нижняя граница должна быть как минимум на 1 Гц ниже верхней.');
+      start.reportValidity();
+    }
+  }
+
   function play() {
     if (!clip) return;
     const ctx = audio.context;
@@ -164,12 +227,18 @@ function SpectrumView() {
     node.loop = loop;
     node.loopStart = bounds[0];
     node.loopEnd = bounds[1];
-    node.connect(analyser).connect(ctx.destination);
+    const reference = ctx.createAnalyser();
+    reference.fftSize = analyser.fftSize;
+    reference.smoothingTimeConstant = analyser.smoothingTimeConstant;
+    const audition = createAudition(ctx, node, analyser, reference);
+    audition.update(mode, band, true);
+    analyser.connect(ctx.destination);
     node.onended = () => {
       if (playback.current?.node !== node) return;
       playback.current = null;
       node.disconnect();
       analyser.disconnect();
+      audition.disconnect();
       setOffset(bounds[0]);
       setPlaying(false);
     };
@@ -178,7 +247,7 @@ function SpectrumView() {
       const started = ctx.currentTime;
       if (loop) node.start(started, start);
       else node.start(started, start, bounds[1] - start);
-      playback.current = { node, analyser, started, offset: start };
+      playback.current = { node, analyser, reference, audition, started, offset: start };
       spectrum.stop();
       setShowingRecording(true);
       setFrozen(false);
@@ -186,6 +255,7 @@ function SpectrumView() {
     } catch {
       node.disconnect();
       analyser.disconnect();
+      audition.disconnect();
       setPlayError('Не удалось воспроизвести фрагмент.');
     }
   }
@@ -224,16 +294,31 @@ function SpectrumView() {
             binHz: source.context.sampleRate / source.fftSize,
           };
           peaks.current = null;
+          referenceBins.current = null;
         }
         const { bins } = data.current;
         source.getFloatFrequencyData(bins);
+        const reference = playback.current?.reference;
+        if (reference && mode !== 'original') {
+          referenceBins.current ??= new Float32Array(reference.frequencyBinCount);
+          reference.getFloatFrequencyData(referenceBins.current);
+        }
         if (hold) {
           const maximum = (peaks.current ??= new Float32Array(bins).fill(-Infinity));
           for (let i = 0; i < bins.length; i++) maximum[i] = Math.max(maximum[i], bins[i]);
         }
       }
       const snapshot = data.current;
-      drawSpectrum(context, snapshot?.bins ?? null, snapshot?.binHz ?? 1, range, hold ? peaks.current : null, marks);
+      drawSpectrum(
+        context,
+        snapshot?.bins ?? null,
+        snapshot?.binHz ?? 1,
+        range,
+        hold ? peaks.current : null,
+        marks,
+        draftBand ?? band,
+        showingRecording && mode !== 'original' ? referenceBins.current : null,
+      );
       if (snapshot && hover !== null) {
         const peak = peakAt(hold && peaks.current ? peaks.current : snapshot.bins, snapshot.binHz, range, hover, graphWidth());
         setReading(peak ? describePeak(peak) : `${frequencyAt(hover, range).toFixed(1)} Гц`);
@@ -241,14 +326,28 @@ function SpectrumView() {
     };
     frame = requestAnimationFrame(render);
     return () => cancelAnimationFrame(frame);
-  }, [frozen, hold, hover, marks, range]);
+  }, [band, draftBand, frozen, hold, hover, marks, mode, range, showingRecording]);
 
   function graphWidth() {
     return Math.max(1, (canvas.current?.clientWidth ?? 0) - PLOT_LEFT - PLOT_RIGHT);
   }
 
+  function pointerFraction(event: PointerEvent<HTMLCanvasElement>) {
+    return (event.clientX - event.currentTarget.getBoundingClientRect().left - PLOT_LEFT) / graphWidth();
+  }
+
+  function selectedBand(from: number, to: number): FrequencyRange | null {
+    if (Math.abs(from - to) * graphWidth() < 5) return null;
+    const low = Math.round(frequencyAt(Math.min(from, to), range));
+    const high = Math.round(frequencyAt(Math.max(from, to), range));
+    return high > low ? [low, high] : null;
+  }
+
   function movePointer(event: PointerEvent<HTMLCanvasElement>) {
-    const x = (event.clientX - event.currentTarget.getBoundingClientRect().left - PLOT_LEFT) / graphWidth();
+    const x = pointerFraction(event);
+    if (drag.current?.pointerId === event.pointerId) {
+      setDraftBand(selectedBand(drag.current.x, x));
+    }
     setHover(x >= 0 && x <= 1 ? x : null);
   }
 
@@ -279,8 +378,12 @@ function SpectrumView() {
         <button className="btn" type="button" disabled={playing} aria-pressed={spectrum.status === 'on'} onClick={spectrum.toggle}>
           {spectrum.status === 'on' ? 'Остановить спектр' : spectrum.status === 'starting' ? 'Отменить запуск спектра' : 'Показать спектр'}
         </button>
-        <button className="btn" type="button" disabled={playing} onClick={recording.status === 'on' ? finishRecording : recording.toggle}>
-          {recording.status === 'on' ? 'Завершить запись' : recording.status === 'starting' ? 'Отменить запись' : 'Записать фрагмент'}
+        <button className="btn" type="button" onClick={toggleRecording}>
+          {recording.status === 'on'
+            ? 'Завершить запись'
+            : recording.status === 'starting'
+              ? 'Отменить запись'
+              : 'Записать фрагмент (пробел)'}
         </button>
         {recording.status === 'on' && <span role="status">Идёт запись · до {MAX_SECONDS} с</span>}
       </div>
@@ -347,6 +450,38 @@ function SpectrumView() {
           <span className="hint">Запись {clip.duration.toFixed(2)} с</span>
         </div>
       )}
+      <form
+        key={band.join('-')}
+        className="spectrum-controls spectrum-band"
+        onSubmit={submitBand}
+        onInput={(event) => (event.currentTarget.elements.namedItem('low') as HTMLInputElement).setCustomValidity('')}
+      >
+        <label>
+          От <input name="low" type="number" min={20} max={19999} defaultValue={band[0]} required /> Гц
+        </label>
+        <label>
+          До <input name="high" type="number" min={21} max={20000} defaultValue={band[1]} required /> Гц
+        </label>
+        <button className="btn small" type="submit">
+          Задать полосу
+        </button>
+        <div className="spectrum-controls" role="group" aria-label="Режим фильтра">
+          <button className="btn small" type="button" aria-pressed={mode === 'original'} onClick={() => changeAudition('original')}>
+            Оригинал
+          </button>
+          <button className="btn small" type="button" aria-pressed={mode === 'isolate'} onClick={() => changeAudition('isolate')}>
+            Оставить полосу
+          </button>
+          <button className="btn small" type="button" aria-pressed={mode === 'cut'} onClick={() => changeAudition('cut')}>
+            Вырезать полосу
+          </button>
+        </div>
+      </form>
+      <p className="hint">
+        {clip
+          ? 'Переключайте режимы во время воспроизведения. В режимах с фильтром пунктир показывает оригинал.'
+          : 'Запишите фрагмент, чтобы послушать результат фильтрации.'}
+      </p>
       <div className="spectrum-controls">
         <button
           className="btn small"
@@ -396,17 +531,40 @@ function SpectrumView() {
       <canvas
         ref={canvas}
         aria-label="Спектр звука. Частота в герцах, уровень в дБFS."
+        onPointerDown={(event) => {
+          if (event.button !== 0 || drag.current) return;
+          const x = pointerFraction(event);
+          if (x < 0 || x > 1) return;
+          suppressClick.current = false;
+          drag.current = { x, pointerId: event.pointerId };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
         onPointerMove={movePointer}
+        onPointerUp={(event) => {
+          if (drag.current?.pointerId !== event.pointerId) return;
+          const selected = selectedBand(drag.current.x, pointerFraction(event));
+          drag.current = null;
+          setDraftBand(null);
+          if (selected) {
+            suppressClick.current = true;
+            changeAudition(mode, selected);
+          }
+        }}
+        onLostPointerCapture={() => {
+          drag.current = null;
+          setDraftBand(null);
+        }}
         onPointerLeave={() => {
           setHover(null);
         }}
         onClick={(event) => {
+          if (suppressClick.current) return;
           const x = (event.clientX - event.currentTarget.getBoundingClientRect().left - PLOT_LEFT) / graphWidth();
           if (x >= 0 && x <= 1) markPeak(x);
         }}
       />
       <p className="hint spectrum-reading">
-        {hover !== null && reading ? reading : 'Колесо приближает область под курсором. Нажмите на график, чтобы отметить ближайший пик.'}
+        {hover !== null && reading ? reading : 'Перетащите по графику, чтобы выбрать полосу. Клик отмечает пик, колесо приближает.'}
       </p>
       {marks.length > 0 && (
         <ol className="spectrum-marks">

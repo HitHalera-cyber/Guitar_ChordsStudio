@@ -38,6 +38,8 @@ export function drawSpectrum(
   range: FrequencyRange,
   held: Float32Array | null,
   marks: Peak[],
+  band: FrequencyRange,
+  reference: Float32Array | null,
 ) {
   const canvas = plot.canvas;
   const width = canvas.clientWidth;
@@ -67,6 +69,16 @@ export function drawSpectrum(
   plot.textAlign = 'left';
   plot.fillText('дБFS', 8, 15);
   plot.fillText('Гц', right - 16, 15);
+
+  const bandStart = xOf(Math.max(low, band[0]));
+  const bandEnd = xOf(Math.min(high, band[1]));
+  if (bandEnd > bandStart) {
+    plot.fillStyle = accent;
+    plot.globalAlpha = 0.18;
+    plot.fillRect(bandStart, top, bandEnd - bandStart, bottom - top);
+    plot.globalAlpha = 1;
+    plot.fillStyle = style.color;
+  }
 
   plot.beginPath();
   for (const db of [0, -20, -40, -60, -80, -100]) {
@@ -107,6 +119,13 @@ export function drawSpectrum(
     plot.stroke();
   }
 
+  if (reference) {
+    plot.globalAlpha = 0.65;
+    plot.setLineDash([2, 3]);
+    trace(reference, style.color);
+    plot.setLineDash([]);
+    plot.globalAlpha = 1;
+  }
   if (held) {
     plot.setLineDash([5, 4]);
     trace(held, style.color);

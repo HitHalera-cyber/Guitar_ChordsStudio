@@ -68,3 +68,17 @@
   margin: 0;
   padding-inline-start: 1.5rem;
 }
+
+.spectrum-band label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.spectrum-band input {
+  width: 6rem;
+}
+
+.input-spectrum canvas {
+  touch-action: pan-y;
+}
