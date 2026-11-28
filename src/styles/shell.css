@@ -1,0 +1,104 @@
+/* Элементы оболочки Studio: поиск в меню, отметка «новое», панель команд. */
+
+.nav-item.search {
+  margin: 0 0 4px;
+  border: var(--bw) dashed var(--border);
+  color: var(--side-muted);
+}
+.nav-item.search kbd {
+  flex: none;
+  font-size: 12px;
+  padding: 1px 5px;
+  border: var(--bw) solid var(--border);
+  border-radius: 4px;
+  color: var(--side-muted);
+}
+
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+  background: rgba(0, 0, 0, 0.45);
+}
+.palette {
+  width: min(620px, calc(100vw - 32px));
+  max-height: 70vh;
+  overflow: hidden;
+}
+.palette input {
+  font: inherit;
+  font-size: 17px;
+  padding: 10px 12px;
+  border: var(--bw) solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--text);
+}
+.palette-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+.palette-list button {
+  display: grid;
+  grid-template-columns: 28px auto 1fr;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 10px;
+  border: var(--bw) solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.palette-list button.on {
+  background: var(--side-active);
+  border-color: var(--accent);
+}
+.palette-list small {
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Справка по правому клику на пункте меню. */
+.help-pop {
+  position: fixed;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: var(--bw) solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--text);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  animation: help-in 0.12s ease-out;
+}
+.help-pop b {
+  font-family: var(--font-display);
+  font-size: 17px;
+}
+.help-pop p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.help-pop small {
+  color: var(--text-2);
+}
+@keyframes help-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}

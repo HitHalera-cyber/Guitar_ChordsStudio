@@ -1,0 +1,232 @@
+.listen-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  min-height: 150px;
+  justify-content: center;
+}
+.listen-result.off {
+  opacity: 0.6;
+}
+.listen-symbol {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font-family: var(--font-symbol, var(--font-display));
+  text-shadow: var(--glow);
+  font-size: calc(64px * var(--display-scale));
+  font-weight: 800;
+  line-height: 1;
+  color: var(--accent);
+}
+.listen-ru {
+  font-size: 17px;
+}
+.confidence {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 220px;
+  font-size: 14px;
+}
+.confidence span {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--danger);
+}
+.confidence span.mid {
+  background: var(--warn);
+}
+.confidence span.hi {
+  background: var(--ok);
+}
+.confidence b {
+  margin-left: auto;
+}
+.chroma-bars {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 4px;
+  height: 90px;
+}
+.chroma-bars .cb {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
+}
+.chroma-bars .cb span {
+  width: 100%;
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--accent) 75%, transparent);
+  transition: height 0.15s;
+}
+.chroma-bars small {
+  font-size: 14px;
+  color: var(--text-2);
+}
+.listen-history {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.listen-history .alt {
+  cursor: pointer;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+.listen-result.pending .listen-symbol {
+  opacity: 0.45;
+}
+.hold-bar {
+  position: relative;
+  width: 100%;
+  min-height: 22px;
+  margin-top: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  overflow: hidden;
+}
+.hold-bar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: block;
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  transition: width 0.1s linear;
+}
+.hold-bar.done span {
+  background: color-mix(in srgb, var(--ok) 60%, transparent);
+}
+.hold-bar small {
+  position: relative;
+  padding: 3px 8px;
+  text-align: center;
+  line-height: 1.3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+}
+.hold-bar.short small {
+  color: var(--warn);
+}
+.listen-settings {
+  display: grid;
+  /* minmax(0, …) — колонки не распирает длинный текст (название микрофона, подписи). */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 8px 16px;
+  align-items: center;
+}
+.listen-settings > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.listen-settings select {
+  max-width: 100%;
+}
+
+/* Схема «как играть» для распознанного аккорда. */
+.listen-shape {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+.listen-shape small {
+  color: var(--text-2);
+  font-size: 14px;
+}
+.stage-shape {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: start;
+}
+
+/* ---------- По струнам ---------- */
+.strings-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+/* Длинное название, табулатура и схема переносятся, а не вылезают за рамку. */
+.strings-result {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 18px;
+  max-width: 100%;
+}
+.strings-result > div {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.strings-tab {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 20px;
+  letter-spacing: 0.1em;
+}
+.strings-plucks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.strings-plucks span {
+  min-width: 36px;
+  padding: 4px 6px;
+  text-align: center;
+  border-radius: var(--radius-sm);
+  border: var(--bw) solid var(--border);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+}
+.strings-plucks span.ok {
+  border-color: var(--ok);
+  color: var(--text);
+}
+.strings-plucks span.dead {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.strings-plucks span.next {
+  border-color: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}
+
+/* ---------- Источник звука и движок ---------- */
+.input-field,
+.engine-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Длинные названия (Cmaj7/G, A + E) — мельче, чтобы не распирать блок. */
+.listen-symbol.long {
+  font-size: calc(46px * var(--display-scale));
+}
+.listen-symbol.xlong {
+  font-size: calc(34px * var(--display-scale));
+}
+.input-field {
+  grid-column: 1 / -1;
+}

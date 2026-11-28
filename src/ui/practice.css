@@ -1,0 +1,382 @@
+/* Общие элементы разделов практики: крупные числа, цели, шкалы. */
+.pr-big {
+  font-family: var(--font-symbol, var(--font-display));
+  font-size: calc(54px * var(--display-scale));
+  font-weight: 800;
+  line-height: 1;
+  color: var(--accent);
+  text-shadow: var(--glow);
+  font-variant-numeric: tabular-nums;
+}
+.pr-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pr-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 130px;
+  padding: 10px 12px;
+  border: var(--bw) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+.pr-card small {
+  color: var(--text-2);
+  font-size: 14px;
+}
+.pr-card b {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.pr-target {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border: var(--bw) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+.pr-target.now {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 1px var(--accent),
+    var(--glow);
+}
+.pr-target .sym {
+  font-family: var(--font-symbol, var(--font-display));
+  font-size: 34px;
+  font-weight: 800;
+}
+.pr-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.pr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pr-chips button,
+.pr-chip {
+  padding: 3px 10px;
+  border: var(--bw) solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.pr-chips button.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pr-meter {
+  position: relative;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  border: var(--bw) solid var(--border);
+}
+.pr-meter::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--ok);
+  opacity: 0.8;
+}
+.pr-meter span {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.pr-meter span.old {
+  opacity: 0.35;
+}
+.pr-meter .lbl {
+  position: absolute;
+  top: auto;
+  width: auto;
+  height: auto;
+  margin: 0;
+  border-radius: 0;
+  background: none;
+  white-space: nowrap;
+  bottom: -24px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.pr-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.pr-bar span {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+}
+.pr-bar span.warn {
+  background: var(--warn);
+}
+.pr-bar span.bad {
+  background: var(--danger);
+}
+.pr-steps {
+  display: flex;
+  gap: 4px;
+}
+.pr-steps span {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--panel-2);
+}
+.pr-steps span.done {
+  background: var(--ok);
+}
+.pr-steps span.now {
+  background: var(--accent);
+}
+.pr-pre {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1.35;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  overflow-x: auto;
+  white-space: pre;
+  margin: 0;
+}
+.fc-strings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+}
+.fc-string {
+  display: grid;
+  grid-template-columns: 22px 64px 20px 1fr;
+  border: var(--bw) solid transparent;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  font-size: 14px;
+}
+.fc-string.warn .fc-icon {
+  color: var(--warn);
+}
+.fc-string.bad .fc-icon {
+  color: var(--danger);
+}
+.fc-string .fc-icon {
+  color: var(--ok);
+  font-weight: 700;
+}
+.fc-note {
+  font-family: var(--font-mono);
+}
+.fc-text {
+  color: var(--text-2);
+  font-size: 14px;
+}
+.ok-text {
+  color: var(--ok);
+  font-weight: 700;
+}
+.listening-note {
+  color: var(--accent);
+  font-size: 14px;
+  animation: pulse-badge 1.2s ease-in-out infinite;
+}
+.st-chart {
+  display: grid;
+  grid-template-columns: repeat(14, 1fr);
+  gap: 4px;
+  height: 140px;
+  align-items: end;
+}
+.st-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  gap: 2px;
+}
+.st-bar {
+  width: 70%;
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+}
+.st-val {
+  font-size: 14px;
+  color: var(--text-2);
+}
+.st-day small {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* ---------- Ритм: понятная оценка каждого удара ---------- */
+.rh-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 6px;
+}
+.rh-beats {
+  display: flex;
+  gap: 14px;
+}
+.rh-beats span {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  color: var(--text-2);
+  font-weight: 700;
+  transition:
+    background 0.06s,
+    transform 0.06s;
+}
+.rh-beats span.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  transform: scale(1.18);
+  box-shadow: 0 0 14px var(--accent);
+}
+.rh-beats span.first.on {
+  background: var(--ok);
+  border-color: var(--ok);
+  box-shadow: 0 0 14px var(--ok);
+}
+.rh-hit {
+  font-size: 30px;
+  font-weight: 800;
+  padding: 6px 22px;
+  border-radius: var(--radius);
+  animation: rh-pop 0.35s ease-out;
+}
+.rh-hit.idle {
+  font-size: 18px;
+  font-weight: 400;
+  color: var(--text-2);
+  animation: none;
+}
+.rh-hit.ok {
+  color: #fff;
+  background: color-mix(in srgb, var(--ok) 75%, transparent);
+}
+.rh-hit.near {
+  color: #1a1204;
+  background: color-mix(in srgb, var(--warn) 85%, transparent);
+}
+.rh-hit.off {
+  color: #fff;
+  background: color-mix(in srgb, var(--danger) 80%, transparent);
+}
+@keyframes rh-pop {
+  from {
+    transform: scale(1.25);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+.rh-streak {
+  min-height: 22px;
+  font-weight: 700;
+  color: var(--ok);
+}
+.rh-meter {
+  height: 56px;
+  margin-bottom: 26px;
+  overflow: visible;
+}
+.rh-meter .zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.rh-meter .zone.near {
+  background: color-mix(in srgb, var(--warn) 22%, transparent);
+}
+.rh-meter .zone.ok {
+  background: color-mix(in srgb, var(--ok) 35%, transparent);
+}
+.rh-meter span.old {
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  background: var(--text-2);
+  opacity: 0.45;
+}
+.rh-meter span.now {
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border: 3px solid #fff;
+  z-index: 2;
+  animation: rh-pop 0.35s ease-out;
+}
+.rh-meter span.now.ok {
+  background: var(--ok);
+  box-shadow: 0 0 14px var(--ok);
+}
+.rh-meter span.now.near {
+  background: var(--warn);
+  box-shadow: 0 0 14px var(--warn);
+}
+.rh-meter span.now.off {
+  background: var(--danger);
+  box-shadow: 0 0 14px var(--danger);
+}
+.rh-advice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border-left: 5px solid var(--ok);
+  background: var(--panel-2);
+}
+.rh-advice.near {
+  border-left-color: var(--warn);
+}
+.rh-advice.off {
+  border-left-color: var(--danger);
+}
+.rh-advice b {
+  font-size: 17px;
+}
+.fc-string.muted {
+  opacity: 0.55;
+}
+.fc-string.next {
+  opacity: 1;
+  border-color: var(--accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 50%, transparent);
+}
