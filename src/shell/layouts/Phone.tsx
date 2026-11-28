@@ -43,9 +43,13 @@ export function PhoneLayout() {
           <TopBar />
         </div>
       )}
-      <main className="workspace phone">
-        <BoardCard />
-        <ChordCard />
+      <main className={tab === 'spectrum' ? 'workspace phone spectrum-workspace' : 'workspace phone'}>
+        {tab !== 'spectrum' && (
+          <>
+            <BoardCard />
+            <ChordCard />
+          </>
+        )}
         <div ref={section}>
           <ModuleSection id={tab} />
         </div>

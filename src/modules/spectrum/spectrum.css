@@ -1,14 +1,70 @@
+.spectrum-workspace {
+  min-width: 0;
+  overflow: auto;
+  padding: 1rem;
+}
+
+.spectrum-workspace .input-spectrum {
+  min-height: calc(100dvh - 7rem);
+}
+
 .input-spectrum {
-  display: grid;
-  gap: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.input-spectrum p {
+  margin: 0;
+}
+
+.spectrum-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.7rem;
+}
+
+.spectrum-controls [aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.spectrum-playback label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.spectrum-playback input[type='range'] {
+  width: 7rem;
 }
 
 .input-spectrum canvas {
   box-sizing: border-box;
+  flex: 1;
   width: 100%;
-  height: 220px;
-  margin-top: 0.75rem;
+  height: 32vh;
+  min-height: 220px;
   color: inherit;
   border: 1px solid currentColor;
   border-radius: 6px;
+  cursor: crosshair;
+}
+
+.spectrum-workspace canvas {
+  min-height: 45vh;
+}
+
+.spectrum-reading {
+  min-height: 1.4em;
+}
+
+.spectrum-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 2.5rem;
+  margin: 0;
+  padding-inline-start: 1.5rem;
 }

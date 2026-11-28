@@ -1,5 +1,44 @@
-/** Логарифмическая шкала частоты, по каждому пикселю сохраняем самый сильный бин БПФ. */
-export function drawSpectrum(plot: CanvasRenderingContext2D, bins: Float32Array, binHz: number) {
+export interface Peak {
+  hz: number;
+  db: number;
+}
+
+export type FrequencyRange = readonly [number, number];
+export const FULL_RANGE: FrequencyRange = [20, 20000];
+export const PLOT_LEFT = 52;
+export const PLOT_RIGHT = 24;
+
+export function frequencyAt(fraction: number, [low, high]: FrequencyRange) {
+  return low * (high / low) ** Math.max(0, Math.min(1, fraction));
+}
+
+export function zoomRange(range: FrequencyRange, fraction: number, factor: number): FrequencyRange {
+  const fullSpan = Math.log(FULL_RANGE[1] / FULL_RANGE[0]);
+  const span = Math.min(fullSpan, Math.max(Math.log(1.1), Math.log(range[1] / range[0]) * factor));
+  const anchor = Math.log(frequencyAt(fraction, range));
+  const start = Math.max(Math.log(FULL_RANGE[0]), Math.min(Math.log(FULL_RANGE[1]) - span, anchor - fraction * span));
+  return [Math.exp(start), Math.exp(start + span)];
+}
+
+export function peakAt(bins: Float32Array, binHz: number, range: FrequencyRange, fraction: number, plotWidth: number): Peak | null {
+  const tolerance = 10 / plotWidth;
+  const from = Math.max(1, Math.round(frequencyAt(fraction - tolerance, range) / binHz));
+  const to = Math.min(bins.length - 1, Math.round(frequencyAt(fraction + tolerance, range) / binHz));
+  let peak = from;
+  for (let i = from + 1; i <= to; i++) if (bins[i] > bins[peak]) peak = i;
+  if (from > to || !Number.isFinite(bins[peak])) return null;
+  return { hz: peak * binHz, db: bins[peak] };
+}
+
+/** Логарифмическая шкала, каждый столбец сохраняет самый сильный бин БПФ. */
+export function drawSpectrum(
+  plot: CanvasRenderingContext2D,
+  bins: Float32Array | null,
+  binHz: number,
+  range: FrequencyRange,
+  held: Float32Array | null,
+  marks: Peak[],
+) {
   const canvas = plot.canvas;
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
@@ -9,27 +48,25 @@ export function drawSpectrum(plot: CanvasRenderingContext2D, bins: Float32Array,
   if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
   if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
 
-  const left = 45;
-  const top = 20;
-  const right = width - 12;
-  const bottom = height - 25;
+  const left = PLOT_LEFT;
+  const top = 24;
+  const right = width - PLOT_RIGHT;
+  const bottom = height - 30;
   if (right <= left || bottom <= top) return;
-
-  const minHz = 20;
-  const maxHz = Math.min(20000, bins.length * binHz);
-  const minDb = -100;
-  const logRange = Math.log(maxHz / minHz);
-  const xOf = (hz: number) => left + ((right - left) * Math.log(hz / minHz)) / logRange;
-  const yOf = (db: number) => top + ((bottom - top) * -Math.max(minDb, Math.min(0, db))) / -minDb;
-  const textColor = getComputedStyle(canvas).color;
+  const [low, high] = range;
+  const xOf = (hz: number) => left + ((right - left) * Math.log(hz / low)) / Math.log(high / low);
+  const yOf = (db: number) => top + ((bottom - top) * -Math.max(-100, Math.min(0, db))) / 100;
+  const style = getComputedStyle(canvas);
+  const accent = style.getPropertyValue('--accent').trim() || style.color;
 
   plot.setTransform(scale, 0, 0, scale, 0, 0);
   plot.clearRect(0, 0, width, height);
-  plot.font = '11px system-ui';
-  plot.fillStyle = textColor;
-  plot.strokeStyle = textColor;
-  plot.fillText('дБFS', 6, 13);
-  plot.fillText('Гц', right - 13, height - 5);
+  plot.font = '12px system-ui';
+  plot.fillStyle = style.color;
+  plot.strokeStyle = style.color;
+  plot.textAlign = 'left';
+  plot.fillText('дБFS', 8, 15);
+  plot.fillText('Гц', right - 16, 15);
 
   plot.beginPath();
   for (const db of [0, -20, -40, -60, -80, -100]) {
@@ -38,27 +75,52 @@ export function drawSpectrum(plot: CanvasRenderingContext2D, bins: Float32Array,
     plot.moveTo(left, y);
     plot.lineTo(right, y);
   }
-  for (const hz of [20, 100, 1000, 10000]) {
-    if (hz > maxHz) break;
+  const ticks = [low, ...[50, 100, 200, 500, 1000, 2000, 5000, 10000].filter((hz) => hz > low && hz < high), high];
+  let lastX = -Infinity;
+  plot.textAlign = 'center';
+  for (const hz of ticks) {
     const x = xOf(hz);
-    plot.fillText(String(hz), x - 6, bottom + 15);
+    if (hz !== high && (x - lastX < 48 || (hz !== low && right - x < 55))) continue;
+    plot.fillText(String(Math.round(hz)), x, bottom + 18);
     plot.moveTo(x, top);
     plot.lineTo(x, bottom);
+    lastX = x;
   }
-  plot.globalAlpha = 0.22;
+  plot.globalAlpha = 0.2;
   plot.stroke();
   plot.globalAlpha = 1;
 
-  plot.beginPath();
-  plot.moveTo(left, yOf(bins[Math.round(minHz / binHz)]));
-  for (let x = left + 1; x <= right; x++) {
-    const lowHz = minHz * Math.exp(((x - 1 - left) / (right - left)) * logRange);
-    const highHz = minHz * Math.exp(((x - left) / (right - left)) * logRange);
-    const start = Math.floor(lowHz / binHz);
-    const end = Math.min(bins.length - 1, Math.floor(highHz / binHz));
-    let db = minDb;
-    for (let bin = start; bin <= end; bin++) db = Math.max(db, bins[bin]);
-    plot.lineTo(x, yOf(db));
+  function trace(values: Float32Array, color: string) {
+    plot.strokeStyle = color;
+    plot.beginPath();
+    let started = false;
+    for (let x = left; x <= right; x++) {
+      const from = Math.round(frequencyAt((x - 1 - left) / (right - left), range) / binHz);
+      if (from >= values.length) break;
+      const to = Math.min(values.length - 1, Math.round(frequencyAt((x - left) / (right - left), range) / binHz));
+      let db = -100;
+      for (let i = from; i <= to; i++) db = Math.max(db, values[i]);
+      if (started) plot.lineTo(x, yOf(db));
+      else plot.moveTo(x, yOf(db));
+      started = true;
+    }
+    plot.stroke();
   }
-  plot.stroke();
+
+  if (held) {
+    plot.setLineDash([5, 4]);
+    trace(held, style.color);
+    plot.setLineDash([]);
+  }
+  if (bins) trace(bins, accent);
+  plot.fillStyle = accent;
+  marks.forEach(({ hz, db }, index) => {
+    if (hz < low || hz > high) return;
+    const x = xOf(hz);
+    const y = yOf(db);
+    plot.beginPath();
+    plot.arc(x, y, 4, 0, 2 * Math.PI);
+    plot.fill();
+    plot.fillText(String(index + 1), x, y - 8);
+  });
 }
