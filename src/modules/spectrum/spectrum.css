@@ -1,0 +1,14 @@
+.input-spectrum {
+  display: grid;
+  gap: 1rem;
+}
+
+.input-spectrum canvas {
+  box-sizing: border-box;
+  width: 100%;
+  height: 220px;
+  margin-top: 0.75rem;
+  color: inherit;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+}

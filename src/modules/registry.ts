@@ -19,6 +19,7 @@ import { sequenceModule } from './sequence';
 import { songModule } from './song';
 import { songbookModule } from './songbook';
 import { soundModule } from './sound';
+import { spectrumModule } from './spectrum';
 import { statsModule } from './stats';
 import { trainerModule } from './trainer';
 import { tunerModule } from './tuner';
@@ -43,6 +44,7 @@ export const MODULES: ModuleDef[] = [
   scalesModule,
   keyModule,
   tunerModule,
+  spectrumModule,
   recordModule,
   midiModule,
   favoritesModule,

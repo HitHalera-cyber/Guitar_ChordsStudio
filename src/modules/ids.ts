@@ -19,6 +19,7 @@ export const MODULE_IDS = [
   'scales',
   'key',
   'tuner',
+  'spectrum',
   'record',
   'midi',
   'favorites',

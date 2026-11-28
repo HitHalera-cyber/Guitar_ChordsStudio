@@ -8,6 +8,10 @@ export const MIC_FRAME = 16384;
 
 class MicService {
   private stream: MediaStream | null = null;
+  private input: AudioNode | null = null;
+  private inputChannel = 0;
+  private inputTaps = new Set<AudioNode>();
+  private monitor: GainNode | null = null;
   private gainNode: GainNode | null = null;
   private analyserNode: AnalyserNode | null = null;
   private users = 0;
@@ -210,7 +214,7 @@ class MicService {
     this.deviceId = id;
     if (!this.analyserNode) return;
     this.close();
-    await this.open();
+    await this.ensureOpen();
   }
 
   /** Какой канал слушать (у звуковых карт гитара обычно во входе 1 — левом канале). */
@@ -219,7 +223,7 @@ class MicService {
     this.channel = ch;
     if (!this.analyserNode) return;
     this.close();
-    await this.open();
+    await this.ensureOpen();
   }
 
   /** Доступные микрофоны (названия видны после того, как доступ к микрофону разрешён). */
@@ -263,20 +267,60 @@ class MicService {
   async acquire(): Promise<void> {
     this.users++;
     if (this.analyserNode) return;
-    this.starting ??= this.open();
     try {
-      await this.starting;
+      await this.ensureOpen();
     } catch (e) {
       this.users--;
       throw e;
-    } finally {
-      this.starting = null;
     }
+  }
+
+  private ensureOpen() {
+    this.starting ??= this.openSelectedInput().finally(() => {
+      this.starting = null;
+    });
+    return this.starting;
+  }
+
+  private async openSelectedInput() {
+    let deviceId: string;
+    let channel: typeof this.channel;
+    do {
+      deviceId = this.deviceId;
+      channel = this.channel;
+      await this.open(deviceId, channel);
+      if (this.users && deviceId === this.deviceId && channel === this.channel) return;
+      this.close();
+    } while (this.users);
   }
 
   release() {
     this.users = Math.max(0, this.users - 1);
     if (this.users === 0) this.close();
+  }
+
+  /** Отвод выбранного входа до фильтра и усиления распознавания. */
+  connectInput(node: AudioNode): () => void {
+    this.input?.connect(node, this.inputChannel);
+    this.inputTaps.add(node);
+    return () => {
+      if (this.inputTaps.delete(node)) this.input?.disconnect(node, this.inputChannel);
+    };
+  }
+
+  startMonitoring(): () => void {
+    if (this.monitor) throw new Error('Прослушивание уже включено в другой панели.');
+    const ctx = audio.context;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.25;
+    const disconnectInput = this.connectInput(gain);
+    gain.connect(ctx.destination);
+    this.monitor = gain;
+    return () => {
+      gain.disconnect();
+      disconnectInput();
+      this.monitor = null;
+    };
   }
 
   /** Последние N отсчётов звука (N ≤ MIC_FRAME). */
@@ -293,20 +337,21 @@ class MicService {
   }
   private scratch: Float32Array<ArrayBuffer> | null = null;
 
-  private async open() {
+  private async open(deviceId: string, selectedChannel: MicService['channel']) {
+    let stream: MediaStream | undefined;
     try {
       const base: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
       // Отдельный канал — просим стерео, иначе браузер сведёт входы в моно.
-      if (this.channel !== 'mix') base.channelCount = { ideal: 2 };
-      const s = await navigator.mediaDevices
-        .getUserMedia({ audio: this.deviceId ? { ...base, deviceId: { exact: this.deviceId } } : base })
+      if (selectedChannel !== 'mix') base.channelCount = { ideal: 2 };
+      stream = await navigator.mediaDevices
+        .getUserMedia({ audio: deviceId ? { ...base, deviceId: { exact: deviceId } } : base })
         // Выбранный микрофон отключён — берём системный.
         .catch((e) => {
-          if (!this.deviceId || (e as Error).name === 'NotAllowedError') throw e;
+          if (!deviceId || (e as Error).name === 'NotAllowedError') throw e;
           return navigator.mediaDevices.getUserMedia({ audio: base });
         });
       const ctx = audio.context;
-      const src = ctx.createMediaStreamSource(s);
+      const src = ctx.createMediaStreamSource(stream);
       const gain = ctx.createGain();
       gain.gain.value = this.gain;
       const analyser = ctx.createAnalyser();
@@ -316,19 +361,26 @@ class MicService {
       hp.type = 'highpass';
       hp.frequency.value = this.highpassHz;
       hp.Q.value = 0.7;
-      if (this.channel === 'mix') src.connect(hp);
-      else {
+      let input: AudioNode = src;
+      const channel = selectedChannel === 'right' ? 1 : 0;
+      if (selectedChannel !== 'mix') {
         const split = ctx.createChannelSplitter(2);
         src.connect(split);
-        split.connect(hp, this.channel === 'left' ? 0 : 1);
+        input = split;
       }
+      input.connect(hp, channel);
+      for (const tap of this.inputTaps) input.connect(tap, channel);
+      this.input = input;
+      this.inputChannel = channel;
       hp.connect(gain).connect(analyser);
       this.highpass = hp;
-      this.stream = s;
+      this.stream = stream;
       this.gainNode = gain;
       this.analyserNode = analyser;
       this.attachHistory();
     } catch (e) {
+      if (stream && stream !== this.stream) stream.getTracks().forEach((track) => track.stop());
+      else this.close();
       throw new Error(
         e instanceof Error && e.name === 'NotAllowedError'
           ? 'Нет доступа к микрофону. В Windows: Параметры → Конфиденциальность → Микрофон → разрешить приложениям доступ.'
@@ -338,6 +390,8 @@ class MicService {
   }
 
   private close() {
+    this.input?.disconnect();
+    this.input = null;
     this.highpass = null;
     this.proc?.disconnect();
     this.proc = null;
