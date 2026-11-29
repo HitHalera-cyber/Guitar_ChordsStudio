@@ -82,3 +82,36 @@
 .input-spectrum canvas {
   touch-action: pan-y;
 }
+
+.input-spectrum canvas.sample-waveform {
+  flex: none;
+  height: 64px;
+  min-height: 64px;
+}
+
+.sample-import,
+.sample-eq label,
+.sample-export label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.sample-import input {
+  max-width: 15rem;
+}
+
+.sample-eq input[type='number'],
+.sample-export input[type='number'] {
+  width: 5rem;
+}
+
+.sample-eq summary,
+.sample-export summary {
+  cursor: pointer;
+  margin-bottom: 0.4rem;
+}
+
+.sample-eq-band {
+  padding: 0.35rem 0;
+}

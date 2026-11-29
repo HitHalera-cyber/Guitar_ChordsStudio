@@ -1,35 +1,44 @@
 // WAV без сжатия: моно, 16 или 24 бита. Такой файл открывается любой программой и не теряет качества.
 
 export function encodeWav(samples: Float32Array, sampleRate: number, bits: 16 | 24 = 24): ArrayBuffer {
+  return encodeWavChannels([samples], sampleRate, bits);
+}
+
+export function encodeWavChannels(channels: Float32Array[], sampleRate: number, bits: 16 | 24 = 24): ArrayBuffer {
+  const frames = channels[0].length;
+  const frameBytes = channels.length * (bits / 8);
   const bytes = bits / 8;
-  const dataSize = samples.length * bytes;
-  const buf = new ArrayBuffer(44 + dataSize);
+  const dataSize = frames * frameBytes;
+  const padding = dataSize % 2;
+  const buf = new ArrayBuffer(44 + dataSize + padding);
   const v = new DataView(buf);
   const text = (o: number, s: string) => [...s].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
   text(0, 'RIFF');
-  v.setUint32(4, 36 + dataSize, true);
+  v.setUint32(4, 36 + dataSize + padding, true);
   text(8, 'WAVE');
   text(12, 'fmt ');
   v.setUint32(16, 16, true);
   v.setUint16(20, 1, true); // PCM
-  v.setUint16(22, 1, true); // моно
+  v.setUint16(22, channels.length, true);
   v.setUint32(24, sampleRate, true);
-  v.setUint32(28, sampleRate * bytes, true);
-  v.setUint16(32, bytes, true);
+  v.setUint32(28, sampleRate * frameBytes, true);
+  v.setUint16(32, frameBytes, true);
   v.setUint16(34, bits, true);
   text(36, 'data');
   v.setUint32(40, dataSize, true);
   const max = 2 ** (bits - 1) - 1;
   let o = 44;
-  for (let i = 0; i < samples.length; i++) {
-    const x = Math.round(Math.max(-1, Math.min(1, samples[i])) * max);
-    if (bits === 16) v.setInt16(o, x, true);
-    else {
-      v.setUint8(o, x & 0xff);
-      v.setUint8(o + 1, (x >> 8) & 0xff);
-      v.setUint8(o + 2, (x >> 16) & 0xff);
+  for (let i = 0; i < frames; i++) {
+    for (const channel of channels) {
+      const x = Math.round(Math.max(-1, Math.min(1, channel[i])) * max);
+      if (bits === 16) v.setInt16(o, x, true);
+      else {
+        v.setUint8(o, x & 0xff);
+        v.setUint8(o + 1, (x >> 8) & 0xff);
+        v.setUint8(o + 2, (x >> 16) & 0xff);
+      }
+      o += bytes;
     }
-    o += bytes;
   }
   return buf;
 }

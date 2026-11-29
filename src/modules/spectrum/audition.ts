@@ -1,47 +1,70 @@
+import { bandParameters, MAX_EQ_BANDS, updateEq, type EqBand } from './equalizer';
 import type { FrequencyRange } from './plot';
 
-export type AuditionMode = 'original' | 'isolate' | 'cut';
+export type AuditionMode = 'original' | 'eq' | 'isolate' | 'cut' | 'difference' | 'mute';
 
-/** Кроссфейд между оригиналом и двумя вариантами обработки на одном источнике. */
-export function createAudition(ctx: AudioContext, source: AudioBufferSourceNode, output: AnalyserNode, reference: AnalyserNode) {
-  const gains = { original: ctx.createGain(), isolate: ctx.createGain(), cut: ctx.createGain() };
+export interface AuditionSettings {
+  mode: AuditionMode;
+  band: FrequencyRange;
+  bands: EqBand[];
+  bandGain: number;
+  outputGain: number;
+}
+
+/** Один граф обработки для прослушивания и экспорта. */
+export function createAudition(ctx: BaseAudioContext, source: AudioBufferSourceNode, output: AudioNode, reference?: AnalyserNode) {
+  const gains = { original: ctx.createGain(), eq: ctx.createGain(), isolate: ctx.createGain(), cut: ctx.createGain() };
+  const volume = ctx.createGain();
+  const quick = ctx.createBiquadFilter();
+  quick.type = 'peaking';
+  source.connect(quick);
+  const equalizer = Array.from({ length: MAX_EQ_BANDS }, () => ctx.createBiquadFilter());
+  let last: AudioNode = quick;
+  for (const node of equalizer) last = last.connect(node);
+  last.connect(gains.eq);
+  source.connect(gains.original);
+  if (reference) source.connect(reference);
 
   function connectFilter(type: 'bandpass' | 'notch', gain: GainNode) {
     const first = ctx.createBiquadFilter();
     const second = ctx.createBiquadFilter();
     first.type = type;
     second.type = type;
-    source.connect(first).connect(second).connect(gain);
+    last.connect(first).connect(second).connect(gain);
     return [first, second];
   }
 
-  source.connect(reference);
-  source.connect(gains.original);
   const stages = [...connectFilter('bandpass', gains.isolate), ...connectFilter('notch', gains.cut)];
-  Object.values(gains).forEach((gain) => gain.connect(output));
+  Object.values(gains).forEach((gain) => gain.connect(volume));
+  volume.connect(output);
 
   return {
-    update(mode: AuditionMode, [low, high]: FrequencyRange, immediately = false) {
+    update({ mode, band, bands, bandGain, outputGain }: AuditionSettings, immediately = false) {
       const now = ctx.currentTime;
       const set = (parameter: AudioParam, value: number) => {
         if (immediately) parameter.value = value;
         else parameter.setTargetAtTime(value, now, 0.012);
       };
-
-      // Предыскажение границ для билинейного преобразования сохраняет ширину полосы у верхних частот.
-      const maxHz = ctx.sampleRate / 2 - 1;
-      const from = Math.tan((Math.PI * Math.min(low, maxHz - 1)) / ctx.sampleRate);
-      const to = Math.tan((Math.PI * Math.min(high, maxHz)) / ctx.sampleRate);
-      const center = Math.sqrt(from * to);
-      for (const stage of stages) {
-        set(stage.frequency, (Math.atan(center) * ctx.sampleRate) / Math.PI);
-        set(stage.Q, center / (to - from));
+      const { frequency, q } = bandParameters(band, ctx.sampleRate);
+      for (const stage of [quick, ...stages]) {
+        set(stage.frequency, frequency);
+        set(stage.Q, q);
       }
-      for (const [name, gain] of Object.entries(gains)) set(gain.gain, Number(name === mode));
+      set(quick.gain, bandGain);
+      equalizer.forEach((node, index) => updateEq(node, bands[index], set));
+      for (const [name, gain] of Object.entries(gains)) {
+        const level = mode === 'difference' ? (name === 'original' ? 1 : name === 'eq' ? -1 : 0) : Number(name === mode);
+        set(gain.gain, level);
+      }
+      // Мгновенное отключение выхода для точной тишины, плавный возврат при снятии заглушения.
+      if (mode === 'mute') {
+        volume.gain.cancelScheduledValues(now);
+        volume.gain.setValueAtTime(0, now);
+      } else set(volume.gain, 10 ** (outputGain / 20));
     },
     disconnect() {
-      for (const node of [...stages, ...Object.values(gains)]) node.disconnect();
-      reference.disconnect();
+      for (const node of [quick, ...equalizer, ...stages, ...Object.values(gains), volume]) node.disconnect();
+      reference?.disconnect();
     },
   };
 }

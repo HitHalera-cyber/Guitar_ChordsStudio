@@ -40,6 +40,7 @@ export function drawSpectrum(
   marks: Peak[],
   band: FrequencyRange,
   reference: Float32Array | null,
+  response: { frequencies: Float32Array; db: Float32Array } | null,
 ) {
   const canvas = plot.canvas;
   const width = canvas.clientWidth;
@@ -132,6 +133,30 @@ export function drawSpectrum(
     plot.setLineDash([]);
   }
   if (bins) trace(bins, accent);
+  if (response) {
+    const middle = (top + bottom) / 2;
+    const responseY = (db: number) => middle - (Math.max(-36, Math.min(36, db)) / 72) * (bottom - top);
+    plot.save();
+    plot.beginPath();
+    plot.rect(left, top, right - left, bottom - top);
+    plot.clip();
+    plot.beginPath();
+    for (let i = 0; i < response.frequencies.length; i++) {
+      const x = xOf(response.frequencies[i]);
+      const y = responseY(response.db[i]);
+      if (i === 0) plot.moveTo(x, y);
+      else plot.lineTo(x, y);
+    }
+    plot.lineWidth = 2;
+    plot.setLineDash([8, 4]);
+    plot.strokeStyle = style.color;
+    plot.stroke();
+    plot.restore();
+    plot.fillStyle = style.color;
+    plot.textAlign = 'right';
+    for (const db of [36, 0, -36]) plot.fillText(`${db > 0 ? '+' : ''}${db}`, right - 3, responseY(db) + (db === 36 ? 12 : -4));
+    plot.textAlign = 'center';
+  }
   plot.fillStyle = accent;
   marks.forEach(({ hz, db }, index) => {
     if (hz < low || hz > high) return;
