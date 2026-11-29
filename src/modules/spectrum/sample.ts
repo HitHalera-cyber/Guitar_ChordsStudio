@@ -28,15 +28,19 @@ export async function renderSample(
   fadeOutMs: number,
   normalize: boolean,
   bits: 16 | 24,
+  original?: AudioBuffer,
 ) {
   const start = Math.round(from * clip.sampleRate);
   const length = Math.max(1, Math.round(to * clip.sampleRate) - start);
   const ctx = new OfflineAudioContext(clip.numberOfChannels, length, clip.sampleRate);
   const source = ctx.createBufferSource();
   source.buffer = clip;
-  const audition = createAudition(ctx, source, ctx.destination);
+  const dry = original && original !== clip && settings.mode === 'difference' ? ctx.createBufferSource() : null;
+  if (dry) dry.buffer = original ?? null;
+  const audition = createAudition(ctx, source, ctx.destination, undefined, dry ?? source);
   audition.update(settings, true);
   source.start(0, start / clip.sampleRate);
+  dry?.start(0, start / clip.sampleRate);
   const result = await ctx.startRendering();
   const channels = Array.from({ length: result.numberOfChannels }, (_, channel) => result.getChannelData(channel));
   const fadeIn = Math.min(length, Math.round((fadeInMs * clip.sampleRate) / 1000));

@@ -115,3 +115,81 @@
 .sample-eq-band {
   padding: 0.35rem 0;
 }
+
+.spectrum-eq-editor:not([hidden]),
+.spectral-editor {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.spectral-plot {
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+
+.spectral-plot > span {
+  position: absolute;
+  left: 0.5rem;
+  color: white;
+  text-shadow: 0 1px 3px black;
+  pointer-events: none;
+}
+
+.spectral-ceiling {
+  top: 0.4rem;
+}
+.spectral-floor {
+  bottom: 0.4rem;
+}
+
+.spectral-selection {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid white;
+  background: rgb(255 255 255 / 18%);
+  pointer-events: none;
+}
+
+.spectral-editor input[type='number'] {
+  width: 5rem;
+}
+
+.input-spectrum .spectral-plot canvas {
+  display: block;
+  height: max(290px, 42vh);
+  touch-action: none;
+}
+
+.sample-waveform-wrap {
+  position: relative;
+  min-width: 0;
+  margin-inline: 0.45rem;
+}
+
+.sample-waveform-wrap canvas {
+  display: block;
+}
+
+.sample-trim-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0.9rem;
+  transform: translateX(-50%);
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: var(--panel-bg);
+  color: var(--accent);
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.sample-trim-selection {
+  position: absolute;
+  inset-block: 0;
+  background: var(--accent);
+  opacity: 0.17;
+  pointer-events: none;
+}

@@ -12,7 +12,13 @@ export interface AuditionSettings {
 }
 
 /** Один граф обработки для прослушивания и экспорта. */
-export function createAudition(ctx: BaseAudioContext, source: AudioBufferSourceNode, output: AudioNode, reference?: AnalyserNode) {
+export function createAudition(
+  ctx: BaseAudioContext,
+  source: AudioBufferSourceNode,
+  output: AudioNode,
+  reference?: AnalyserNode,
+  drySource: AudioBufferSourceNode = source,
+) {
   const gains = { original: ctx.createGain(), eq: ctx.createGain(), isolate: ctx.createGain(), cut: ctx.createGain() };
   const volume = ctx.createGain();
   const quick = ctx.createBiquadFilter();
@@ -22,8 +28,8 @@ export function createAudition(ctx: BaseAudioContext, source: AudioBufferSourceN
   let last: AudioNode = quick;
   for (const node of equalizer) last = last.connect(node);
   last.connect(gains.eq);
-  source.connect(gains.original);
-  if (reference) source.connect(reference);
+  drySource.connect(gains.original);
+  if (reference) drySource.connect(reference);
 
   function connectFilter(type: 'bandpass' | 'notch', gain: GainNode) {
     const first = ctx.createBiquadFilter();

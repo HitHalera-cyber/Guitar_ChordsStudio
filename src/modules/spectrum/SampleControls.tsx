@@ -5,6 +5,9 @@ export function EqualizerControls({
   bands,
   bandGain,
   outputGain,
+  selected,
+  solo,
+  toggleSolo,
   add,
   update,
   remove,
@@ -14,6 +17,9 @@ export function EqualizerControls({
   bands: EqBand[];
   bandGain: number;
   outputGain: number;
+  selected: number | null;
+  solo: boolean;
+  toggleSolo: () => void;
   add: () => void;
   update: (id: number, patch: Partial<EqBand>) => void;
   remove: (id: number) => void;
@@ -21,8 +27,7 @@ export function EqualizerControls({
   setOutputGain: (value: number) => void;
 }) {
   return (
-    <details className="sample-eq">
-      <summary>Параметрический эквалайзер</summary>
+    <div className="sample-eq">
       <div className="spectrum-controls">
         <label>
           Выбранная полоса {bandGain} дБ
@@ -50,42 +55,54 @@ export function EqualizerControls({
           Добавить полосу
         </button>
       </div>
-      {bands.map((band, index) => (
-        <div key={band.id} className="spectrum-controls sample-eq-band" role="group" aria-label={`Полоса ${index + 1}`}>
-          <span>{index + 1}</span>
-          <label>
-            <input type="checkbox" checked={band.enabled} onChange={(e) => update(band.id, { enabled: e.target.checked })} /> Активна
-          </label>
-          <label>
-            Тип{' '}
-            <select value={band.type} onChange={(e) => update(band.id, { type: e.target.value as EqType })}>
-              {Object.entries(EQ_TYPES).map(([type, label]) => (
-                <option key={type} value={type}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Гц{' '}
-            <Parameter min={20} max={20000} step={1} value={band.frequency} onChange={(value) => update(band.id, { frequency: value })} />
-          </label>
-          {(band.type === 'peaking' || band.type.endsWith('shelf')) && (
-            <label>
-              дБ <Parameter min={-36} max={18} step={0.1} value={band.gain} onChange={(value) => update(band.id, { gain: value })} />
-            </label>
-          )}
-          {!band.type.endsWith('shelf') && (
-            <label>
-              Q <Parameter min={0.1} max={40} step={0.01} value={band.q} onChange={(value) => update(band.id, { q: value })} />
-            </label>
-          )}
-          <button className="btn small" type="button" onClick={() => remove(band.id)}>
-            Удалить полосу
-          </button>
-        </div>
-      ))}
-    </details>
+      {bands.map(
+        (band, index) =>
+          band.id === selected && (
+            <div key={band.id} className="spectrum-controls sample-eq-band" role="group" aria-label={`Полоса ${index + 1}`}>
+              <strong>Полоса {index + 1}</strong>
+              <button className="btn small" type="button" aria-pressed={solo} onClick={toggleSolo}>
+                Соло
+              </button>
+              <label>
+                <input type="checkbox" checked={band.enabled} onChange={(e) => update(band.id, { enabled: e.target.checked })} /> Активна
+              </label>
+              <label>
+                Тип{' '}
+                <select value={band.type} onChange={(e) => update(band.id, { type: e.target.value as EqType })}>
+                  {Object.entries(EQ_TYPES).map(([type, label]) => (
+                    <option key={type} value={type}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Гц{' '}
+                <Parameter
+                  min={20}
+                  max={20000}
+                  step={1}
+                  value={band.frequency}
+                  onChange={(value) => update(band.id, { frequency: value })}
+                />
+              </label>
+              {(band.type === 'peaking' || band.type.endsWith('shelf')) && (
+                <label>
+                  дБ <Parameter min={-36} max={18} step={0.1} value={band.gain} onChange={(value) => update(band.id, { gain: value })} />
+                </label>
+              )}
+              {!band.type.endsWith('shelf') && (
+                <label>
+                  Q <Parameter min={0.1} max={40} step={0.01} value={band.q} onChange={(value) => update(band.id, { q: value })} />
+                </label>
+              )}
+              <button className="btn small" type="button" onClick={() => remove(band.id)}>
+                Удалить полосу
+              </button>
+            </div>
+          ),
+      )}
+    </div>
   );
 }
 
@@ -123,7 +140,18 @@ function Parameter({
   );
 }
 
-export function Waveform({ clip, bounds, seek }: { clip: AudioBuffer; bounds: [number, number]; seek: (time: number) => void }) {
+export function Waveform({
+  clip,
+  bounds,
+  seek,
+  trim,
+}: {
+  clip: AudioBuffer;
+  bounds: [number, number];
+  seek: (time: number) => void;
+  trim: (index: 0 | 1, time: number) => void;
+}) {
+  const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const element = canvas.current;
@@ -137,11 +165,6 @@ export function Waveform({ clip, bounds, seek }: { clip: AudioBuffer; bounds: [n
       element.height = Math.round(height * scale);
       plot.scale(scale, scale);
       const style = getComputedStyle(element);
-      const accent = style.getPropertyValue('--accent').trim() || style.color;
-      plot.fillStyle = accent;
-      plot.globalAlpha = 0.17;
-      plot.fillRect((bounds[0] / clip.duration) * width, 0, ((bounds[1] - bounds[0]) / clip.duration) * width, height);
-      plot.globalAlpha = 1;
       plot.strokeStyle = style.color;
       plot.beginPath();
       for (let x = 0; x < width; x++) {
@@ -162,16 +185,46 @@ export function Waveform({ clip, bounds, seek }: { clip: AudioBuffer; bounds: [n
     const observer = new ResizeObserver(draw);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [clip, bounds]);
+  }, [clip]);
   return (
-    <canvas
-      className="sample-waveform"
-      ref={canvas}
-      aria-label="Форма сигнала. Цветом показан выбранный отрезок."
-      onClick={(event) => {
-        const rect = event.currentTarget.getBoundingClientRect();
-        seek(Math.max(bounds[0], Math.min(bounds[1], ((event.clientX - rect.left) / rect.width) * clip.duration)));
-      }}
-    />
+    <div className="sample-waveform-wrap" ref={container}>
+      <canvas
+        className="sample-waveform"
+        ref={canvas}
+        aria-label="Форма сигнала. Цветом показан выбранный отрезок."
+        onClick={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          seek(Math.max(bounds[0], Math.min(bounds[1], ((event.clientX - rect.left) / rect.width) * clip.duration)));
+        }}
+      />
+      <div
+        className="sample-trim-selection"
+        style={{
+          left: `${(100 * bounds[0]) / clip.duration}%`,
+          width: `${(100 * (bounds[1] - bounds[0])) / clip.duration}%`,
+        }}
+      />
+      {([0, 1] as const).map((index) => (
+        <button
+          type="button"
+          key={index}
+          className="sample-trim-handle"
+          aria-label={index === 0 ? 'Ручка начала семпла' : 'Ручка конца семпла'}
+          style={{ left: `${(100 * bounds[index]) / clip.duration}%` }}
+          onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+          onPointerMove={(event) => {
+            const rect = container.current?.getBoundingClientRect();
+            if (!rect || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+            trim(index, ((event.clientX - rect.left) / rect.width) * clip.duration);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            event.preventDefault();
+            event.stopPropagation();
+            trim(index, bounds[index] + (event.key === 'ArrowLeft' ? -0.01 : 0.01));
+          }}
+        />
+      ))}
+    </div>
   );
 }

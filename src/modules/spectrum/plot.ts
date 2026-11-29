@@ -1,3 +1,5 @@
+import type { EqBand } from './equalizer';
+
 export interface Peak {
   hz: number;
   db: number;
@@ -5,6 +7,18 @@ export interface Peak {
 
 export type FrequencyRange = readonly [number, number];
 export const FULL_RANGE: FrequencyRange = [20, 20000];
+export const PLOT_TOP = 24;
+export const PLOT_BOTTOM = 30;
+
+export function eqPoint(band: EqBand, width: number, height: number, [low, high]: FrequencyRange) {
+  const span = height - PLOT_TOP - PLOT_BOTTOM;
+  const gain = band.type === 'peaking' || band.type.endsWith('shelf') ? band.gain : 0;
+  return {
+    x: PLOT_LEFT + ((width - PLOT_LEFT - PLOT_RIGHT) * Math.log(band.frequency / low)) / Math.log(high / low),
+    y: PLOT_TOP + span * (0.5 - gain / 72),
+  };
+}
+
 export const PLOT_LEFT = 52;
 export const PLOT_RIGHT = 24;
 
@@ -41,6 +55,8 @@ export function drawSpectrum(
   band: FrequencyRange,
   reference: Float32Array | null,
   response: { frequencies: Float32Array; db: Float32Array } | null,
+  bands: EqBand[],
+  selected: number | null,
 ) {
   const canvas = plot.canvas;
   const width = canvas.clientWidth;
@@ -52,9 +68,9 @@ export function drawSpectrum(
   if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
 
   const left = PLOT_LEFT;
-  const top = 24;
+  const top = PLOT_TOP;
   const right = width - PLOT_RIGHT;
-  const bottom = height - 30;
+  const bottom = height - PLOT_BOTTOM;
   if (right <= left || bottom <= top) return;
   const [low, high] = range;
   const xOf = (hz: number) => left + ((right - left) * Math.log(hz / low)) / Math.log(high / low);
@@ -166,5 +182,19 @@ export function drawSpectrum(
     plot.arc(x, y, 4, 0, 2 * Math.PI);
     plot.fill();
     plot.fillText(String(index + 1), x, y - 8);
+  });
+  bands.forEach((band, index) => {
+    const { x, y } = eqPoint(band, width, height, range);
+    if (x < left || x > right) return;
+    plot.fillStyle = band.enabled ? accent : style.color;
+    plot.globalAlpha = band.enabled ? 1 : 0.45;
+    plot.beginPath();
+    plot.arc(x, y, band.id === selected ? 9 : 7, 0, 2 * Math.PI);
+    plot.fill();
+    plot.globalAlpha = 1;
+    plot.strokeStyle = style.color;
+    if (band.id === selected) plot.stroke();
+    plot.fillStyle = style.color;
+    plot.fillText(String(index + 1), x, y - 12);
   });
 }
